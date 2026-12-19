@@ -1,0 +1,6 @@
+{
+  "name": "CoatLab",
+  "description": "Offline-first automotive paint mixing and custom effects workbench with multi-brand toner bank switching, live batch and toner tweak sliders, and saved formula vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">CoatLab</string>
+    <string name="mode_factory">Factory OEM</string>
+    <string name="mode_custom">Custom FX</string>
+    <string name="nav_workbench">Workbench</string>
+    <string name="nav_custom_fx">Custom FX</string>
+    <string name="nav_saved">Saved Mixes</string>
+    <string name="search_hint">Search code, color, car, or effect…</string>
+    <string name="select_manufacturer">Manufacturer</string>
+    <string name="all_manufacturers">All Manufacturers</string>
+    <string name="spray_out_disclaimer">Reference baseline formula — verify color match with a spray-out card before coating vehicle.</string>
+    <string name="save_mix">Save Mix</string>
+    <string name="share_formula">Share Sheet</string>
+    <string name="reset_tweaks">Reset</string>
+    <string name="empty_saved_title">No saved mixes yet</string>
+    <string name="empty_saved_body">Dial in a factory blend or custom kandy setup in the Workbench and tap Save Mix to keep it offline in your booth vault.</string>
+    <string name="empty_search_title">No matching formulas</string>
+    <string name="empty_search_body">Try another OEM code, vehicle name, manufacturer, or clear your era filter.</string>
+    <string name="action_clear_filters">Clear Filters</string>
+    <string name="action_open_workbench">Open Workbench</string>
+    <string name="cd_favorite_add">Add to favorites</string>
+    <string name="cd_favorite_remove">Remove from favorites</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_delete_mix">Delete saved mix</string>
+    <string name="cd_share_mix">Share formula sheet</string>
+    <string name="cd_hero_speedshape">Automotive metallic speed-shape paint finish preview</string>
+    <string name="cd_custom_hero">Custom kandy and metal flake automotive finish banner</string>
+</resources>
