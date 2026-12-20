@@ -246,7 +246,12 @@ data class BatchPreset(
     val grams: Double
 )
 
+const val BATCH_MIN_GRAMS = 25.0
+const val BATCH_MAX_GRAMS = 3785.0
+
 val STANDARD_BATCH_PRESETS = listOf(
+    BatchPreset("25g Chip", 25.0),
+    BatchPreset("50g Panel", 50.0),
     BatchPreset("100g Test", 100.0),
     BatchPreset("Pint", 473.0),
     BatchPreset("Quart", 946.0),

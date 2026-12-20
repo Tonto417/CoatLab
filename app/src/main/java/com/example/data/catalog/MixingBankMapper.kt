@@ -73,7 +73,7 @@ object MixingBankMapper {
         CanonicalPigment.GOLD_PEARL to "WB1012",
         CanonicalPigment.RED_XIRALLIC to "WB1032",
         CanonicalPigment.GREEN_PEARL to "WB1018",
-        CanonicalPigment.MIXING_BINDER to "WB2040"
+        CanonicalPigment.MIXING_BINDER to "WB1010"
     )
 
     private val glasuritACodes = mapOf(

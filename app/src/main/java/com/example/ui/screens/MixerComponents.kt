@@ -25,7 +25,10 @@ import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
@@ -42,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +64,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.BATCH_MAX_GRAMS
+import com.example.data.model.BATCH_MIN_GRAMS
 import com.example.data.model.ComputedBatchSummary
 import com.example.data.model.ComputedFormulaRow
 import com.example.data.model.LayerStackStep
@@ -68,6 +75,8 @@ import com.example.domain.MixingCalculatorEngine
 import com.example.ui.theme.MonoCodeBadgeStyle
 import com.example.ui.theme.MonoScaleTotalStyle
 import com.example.ui.theme.MonoValueStyle
+import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -190,7 +199,7 @@ fun TonerRowWithSlider(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = String.format("%.1f%%", row.effectivePercent),
+                text = String.format(Locale.US, "%.1f%%", row.effectivePercent),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(42.dp)
@@ -249,7 +258,7 @@ fun TonerRowWithSlider(
             }
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = String.format("%.2fx", row.tweakMultiplier),
+                text = String.format(Locale.US, "%.2fx", row.tweakMultiplier),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isTweaked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(36.dp)
@@ -562,6 +571,15 @@ fun LayerStackTimelineCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val flashSecs = remember(step.flashWindow) {
+                                MixingCalculatorEngine.parseFlashSeconds(step.flashWindow)
+                            }
+                            if (flashSecs != null) {
+                                FlashTimerChip(
+                                    stepNumber = step.stepNumber,
+                                    durationSeconds = flashSecs
+                                )
+                            }
                         }
                     }
                 }
@@ -578,6 +596,116 @@ fun LayerStackTimelineCard(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(10.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlashTimerChip(
+    stepNumber: Int,
+    durationSeconds: Int
+) {
+    var remainingSeconds by remember(stepNumber, durationSeconds) { mutableIntStateOf(durationSeconds) }
+    var isRunning by remember(stepNumber, durationSeconds) { mutableStateOf(false) }
+    val isDone = remainingSeconds == 0
+
+    LaunchedEffect(isRunning, remainingSeconds) {
+        if (isRunning && remainingSeconds > 0) {
+            delay(1000L)
+            remainingSeconds -= 1
+            if (remainingSeconds == 0) {
+                isRunning = false
+            }
+        }
+    }
+
+    val chipBg = when {
+        isDone -> MaterialTheme.colorScheme.tertiaryContainer
+        isRunning -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val chipAccent = when {
+        isDone -> MaterialTheme.colorScheme.tertiary
+        isRunning -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 4.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = chipBg,
+            border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .height(34.dp)
+                .testTag("flash_timer_toggle_$stepNumber")
+                .clickable {
+                    if (isDone) {
+                        remainingSeconds = durationSeconds
+                        isRunning = true
+                    } else {
+                        isRunning = !isRunning
+                    }
+                }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 10.dp)
+            ) {
+                Icon(
+                    imageVector = when {
+                        isDone -> Icons.Rounded.Check
+                        isRunning -> Icons.Rounded.Pause
+                        else -> Icons.Rounded.PlayArrow
+                    },
+                    contentDescription = when {
+                        isDone -> "Restart flash timer"
+                        isRunning -> "Pause flash timer"
+                        else -> "Start flash timer"
+                    },
+                    tint = chipAccent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = if (isDone) {
+                        "FLASH READY"
+                    } else {
+                        "Timer ${MixingCalculatorEngine.formatCountdown(remainingSeconds)}"
+                    },
+                    style = MonoCodeBadgeStyle,
+                    color = chipAccent
+                )
+            }
+        }
+
+        if (remainingSeconds != durationSeconds) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(34.dp)
+                    .testTag("flash_timer_reset_$stepNumber")
+                    .clickable {
+                        isRunning = false
+                        remainingSeconds = durationSeconds
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.RestartAlt,
+                        contentDescription = "Reset flash timer",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -670,14 +798,12 @@ fun ExactBatchVolumeDialog(
     onApplyGrams: (Double) -> Unit
 ) {
     val initialDisplay = remember(currentGrams, unit) {
-        val converted = currentGrams / unit.gramsPerUnit
-        if (unit == MixUnit.OUNCES) String.format("%.2f", converted)
-        else converted.roundToInt().toString()
+        MixingCalculatorEngine.formatNumberOnly(currentGrams, unit)
     }
     var textValue by remember { mutableStateOf(initialDisplay) }
-    val minInUnit = 50.0 / unit.gramsPerUnit
-    val maxInUnit = 4000.0 / unit.gramsPerUnit
-    val parsed = textValue.trim().toDoubleOrNull()
+    val minInUnit = BATCH_MIN_GRAMS / unit.gramsPerUnit
+    val maxInUnit = BATCH_MAX_GRAMS / unit.gramsPerUnit
+    val parsed = textValue.trim().replace(',', '.').toDoubleOrNull()
     val valid = parsed != null && parsed >= minInUnit && parsed <= maxInUnit
 
     AlertDialog(
@@ -693,7 +819,7 @@ fun ExactBatchVolumeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Enter target basecoat weight/volume in ${unit.displayLabel} (range ${String.format("%.1f", minInUnit)}–${String.format("%.1f", maxInUnit)} ${unit.symbol}).",
+                    text = "Enter target basecoat weight/volume in ${unit.displayLabel} (range ${String.format(Locale.US, "%.1f", minInUnit)}–${String.format(Locale.US, "%.1f", maxInUnit)} ${unit.symbol}).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -715,7 +841,7 @@ fun ExactBatchVolumeDialog(
                 enabled = valid,
                 onClick = {
                     if (parsed != null) {
-                        onApplyGrams((parsed * unit.gramsPerUnit).coerceIn(50.0, 4000.0))
+                        onApplyGrams((parsed * unit.gramsPerUnit).coerceIn(BATCH_MIN_GRAMS, BATCH_MAX_GRAMS))
                     }
                 },
                 modifier = Modifier.testTag("exact_batch_confirm")

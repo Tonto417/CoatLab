@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.BATCH_MAX_GRAMS
+import com.example.data.model.BATCH_MIN_GRAMS
 import com.example.data.model.ComputedBatchSummary
 import com.example.data.model.FinishType
 import com.example.data.model.MixUnit
@@ -135,6 +138,7 @@ fun FormulaMixerScreen(
             hardenerCode = uiState.selectedBank.hardenerCode
         }
         is ActiveFormula.Custom -> {
+            val sysCodes = MixingCalculatorEngine.customSystemCodes(formula.recipe.brand, formula.recipe.category)
             title = formula.recipe.name
             subtitle = "${formula.recipe.brand} · ${formula.recipe.difficulty}"
             codeBadge = formula.recipe.productCode
@@ -145,9 +149,9 @@ fun FormulaMixerScreen(
             clearcoatRatioLabel = formula.recipe.clearcoatRatioLabel
             gunSetup = formula.recipe.layerStack.firstOrNull { it.gunTipPsi.contains("mm") }?.gunTipPsi ?: "1.3 mm HVLP · 26 PSI"
             boothNote = formula.recipe.proTips
-            reducerCode = "RU311 / DT870"
-            clearcoatCode = "USC01 / Show Clear"
-            hardenerCode = "KU152"
+            reducerCode = sysCodes.reducerCode
+            clearcoatCode = sysCodes.clearcoatCode
+            hardenerCode = sysCodes.hardenerCode
         }
     }
 
@@ -158,7 +162,9 @@ fun FormulaMixerScreen(
     ) {
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .widthIn(max = 840.dp)
                 .padding(bottom = 84.dp),
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
@@ -496,9 +502,9 @@ fun FormulaMixerScreen(
 
                         // Continuous Batch Slider
                         Slider(
-                            value = uiState.batchGrams.toFloat(),
+                            value = uiState.batchGrams.toFloat().coerceIn(BATCH_MIN_GRAMS.toFloat(), BATCH_MAX_GRAMS.toFloat()),
                             onValueChange = { onBatchGramsChange(it.toDouble()) },
-                            valueRange = 50f..3785f,
+                            valueRange = BATCH_MIN_GRAMS.toFloat()..BATCH_MAX_GRAMS.toFloat(),
                             colors = SliderDefaults.colors(
                                 thumbColor = primaryAccent,
                                 activeTrackColor = primaryAccent,
@@ -512,7 +518,8 @@ fun FormulaMixerScreen(
                         // Preset Batch Chips
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(STANDARD_BATCH_PRESETS) { preset ->
-                                val isPresetActive = abs(uiState.batchGrams - preset.grams) < 12.0
+                                val tol = if (preset.grams <= 100.0) 4.0 else 12.0
+                                val isPresetActive = abs(uiState.batchGrams - preset.grams) < tol
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (isPresetActive) {
@@ -647,13 +654,15 @@ fun FormulaMixerScreen(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -712,6 +721,7 @@ fun FormulaMixerScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
             }
         }
     }

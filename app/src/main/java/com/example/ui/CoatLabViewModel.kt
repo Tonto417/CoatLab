@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.SavedMixEntity
+import com.example.data.model.BATCH_MAX_GRAMS
+import com.example.data.model.BATCH_MIN_GRAMS
 import com.example.data.model.ComputedBatchSummary
 import com.example.data.model.CustomCategory
 import com.example.data.model.CustomEffectRecipe
@@ -253,7 +255,7 @@ class CoatLabViewModel(
     }
 
     fun setBatchGrams(grams: Double) {
-        _uiState.update { it.copy(batchGrams = grams.coerceIn(50.0, 4000.0)) }
+        _uiState.update { it.copy(batchGrams = grams.coerceIn(BATCH_MIN_GRAMS, BATCH_MAX_GRAMS)) }
     }
 
     fun setMixUnit(unit: MixUnit) {
@@ -371,14 +373,26 @@ class CoatLabViewModel(
         }
     }
 
-    fun reopenSavedMix(mix: SavedMixEntity) {
+    fun resolveFinishType(sourceType: String, sourceId: String): FinishType {
+        return if (sourceType == "FACTORY") {
+            catalogRepo.factoryColorById(sourceId)?.finishType ?: FinishType.METALLIC
+        } else {
+            catalogRepo.customRecipeById(sourceId)?.finishType ?: FinishType.KANDY
+        }
+    }
+
+    fun reopenSavedMix(mix: SavedMixEntity, onMissingSource: () -> Unit = {}) {
         val bank = MixingBank.entries.find { it.name == mix.mixingBankName } ?: MixingBank.PPG_DMD
         val unit = MixUnit.entries.find { it.name == mix.unitName } ?: MixUnit.GRAMS
         val tweaks = MixingCalculatorEngine.deserializeTweaks(mix.tweaksSerialized)
 
         if (mix.sourceType == "FACTORY") {
-            val color = catalogRepo.factoryColorById(mix.sourceId) ?: return
-            val mfg = catalogRepo.manufacturerById(color.manufacturerId) ?: return
+            val color = catalogRepo.factoryColorById(mix.sourceId)
+            val mfg = color?.let { catalogRepo.manufacturerById(it.manufacturerId) }
+            if (color == null || mfg == null) {
+                onMissingSource()
+                return
+            }
             _uiState.update {
                 it.copy(
                     activeTab = AppTab.WORKBENCH,
@@ -386,13 +400,17 @@ class CoatLabViewModel(
                     activeFormula = ActiveFormula.Factory(color, mfg),
                     selectedBank = bank,
                     selectedUnit = unit,
-                    batchGrams = mix.batchGrams,
+                    batchGrams = mix.batchGrams.coerceIn(BATCH_MIN_GRAMS, BATCH_MAX_GRAMS),
                     tweakMultipliers = tweaks,
                     pouredComponentIds = emptySet()
                 )
             }
         } else {
-            val recipe = catalogRepo.customRecipeById(mix.sourceId) ?: return
+            val recipe = catalogRepo.customRecipeById(mix.sourceId)
+            if (recipe == null) {
+                onMissingSource()
+                return
+            }
             _uiState.update {
                 it.copy(
                     activeTab = AppTab.CUSTOM_FX,
@@ -400,11 +418,23 @@ class CoatLabViewModel(
                     activeFormula = ActiveFormula.Custom(recipe),
                     selectedBank = bank,
                     selectedUnit = unit,
-                    batchGrams = mix.batchGrams,
+                    batchGrams = mix.batchGrams.coerceIn(BATCH_MIN_GRAMS, BATCH_MAX_GRAMS),
                     tweakMultipliers = tweaks,
                     pouredComponentIds = emptySet()
                 )
             }
+        }
+    }
+
+    fun duplicateSavedMix(mix: SavedMixEntity, onDuplicated: () -> Unit = {}) {
+        val copyEntity = mix.copy(
+            id = 0,
+            title = "${mix.title} (Copy)",
+            createdAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            savedRepo.saveMix(copyEntity)
+            onDuplicated()
         }
     }
 
@@ -436,8 +466,13 @@ class CoatLabViewModel(
     }
 
     fun updateSavedMixMeta(id: Long, title: String, note: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            _uiState.update { it.copy(editingSavedMix = null) }
+            return
+        }
         viewModelScope.launch {
-            savedRepo.updateMixMeta(id, title.trim(), note.trim())
+            savedRepo.updateMixMeta(id, cleanTitle, note.trim())
             _uiState.update { it.copy(editingSavedMix = null) }
         }
     }

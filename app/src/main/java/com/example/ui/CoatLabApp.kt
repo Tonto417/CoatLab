@@ -313,10 +313,28 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     selected = selected,
                                     onClick = { viewModel.selectTab(dest.tab) },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.icon,
-                                            contentDescription = dest.tab.label
-                                        )
+                                        if (dest.tab == AppTab.SAVED && allSavedMixes.isNotEmpty()) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge(
+                                                        containerColor = MaterialTheme.colorScheme.primary,
+                                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                                    ) {
+                                                        Text(allSavedMixes.size.toString())
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (selected) dest.selectedIcon else dest.icon,
+                                                    contentDescription = dest.tab.label
+                                                )
+                                            }
+                                        } else {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.icon,
+                                                contentDescription = dest.tab.label
+                                            )
+                                        }
                                     },
                                     label = { Text(dest.tab.label) },
                                     colors = NavigationRailItemDefaults.colors(
@@ -385,9 +403,23 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     favoriteCount = favoriteIds.size,
                                     searchQuery = uiState.savedSearchQuery,
                                     manufacturerLookup = { viewModel.catalogRepo.manufacturerById(it) },
+                                    finishTypeLookup = { type, id -> viewModel.resolveFinishType(type, id) },
                                     onSearchChange = { viewModel.updateSavedSearchQuery(it) },
-                                    onReopenMix = { viewModel.reopenSavedMix(it) },
+                                    onReopenMix = { mix ->
+                                        viewModel.reopenSavedMix(mix) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Original catalog entry not found for \"${mix.title}\"")
+                                            }
+                                        }
+                                    },
                                     onEditMix = { viewModel.startEditingSavedMix(it) },
+                                    onDuplicateMix = { mix ->
+                                        viewModel.duplicateSavedMix(mix) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Duplicated \"${mix.title}\"")
+                                            }
+                                        }
+                                    },
                                     onShareMix = { mix ->
                                         shareText(mix.title, viewModel.buildShareTextForSaved(mix))
                                     },

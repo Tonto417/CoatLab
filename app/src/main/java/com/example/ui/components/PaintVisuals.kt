@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +43,14 @@ import com.example.data.model.ComputedFormulaRow
 import com.example.data.model.FinishType
 import com.example.data.model.WorkbenchMode
 import kotlin.random.Random
+
+private data class FlakeParticle(
+    val nx: Float,
+    val ny: Float,
+    val radius: Float,
+    val alpha: Float,
+    val tinted: Boolean
+)
 
 /**
  * Renders a realistic glossy automotive clearcoat paint swatch with face/flop gradient,
@@ -64,6 +73,23 @@ fun ClearcoatSwatch(
     val hasMetallicOrPearl = finishType != FinishType.SOLID && finishType != FinishType.SATIN
     val isHeavyFlake = finishType == FinishType.METAL_FLAKE
     val isSatin = finishType == FinishType.SATIN
+    val particles = remember(sparkleSeed, isHeavyFlake, hasMetallicOrPearl) {
+        if (!hasMetallicOrPearl) {
+            emptyList()
+        } else {
+            val rng = Random(sparkleSeed)
+            val count = if (isHeavyFlake) 110 else 55
+            List(count) { i ->
+                FlakeParticle(
+                    nx = rng.nextFloat(),
+                    ny = rng.nextFloat(),
+                    radius = if (isHeavyFlake) rng.nextFloat() * 2.1f + 0.8f else rng.nextFloat() * 1.1f + 0.35f,
+                    alpha = if (isHeavyFlake) rng.nextFloat() * 0.72f + 0.22f else rng.nextFloat() * 0.42f + 0.1f,
+                    tinted = isHeavyFlake && i % 3 == 0
+                )
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -88,22 +114,18 @@ fun ClearcoatSwatch(
                 cornerRadius = CornerRadius(cornerRadius.toPx())
             )
 
-            // Metallic / pearl / heavy flake sparkle stippling
-            if (hasMetallicOrPearl) {
-                val rng = Random(sparkleSeed)
-                val count = if (isHeavyFlake) 110 else 55
-                for (i in 0 until count) {
-                    val x = rng.nextFloat() * w
-                    val y = rng.nextFloat() * h
-                    val r = if (isHeavyFlake) rng.nextFloat() * 2.1f + 0.8f else rng.nextFloat() * 1.1f + 0.35f
-                    val alpha = if (isHeavyFlake) rng.nextFloat() * 0.72f + 0.22f else rng.nextFloat() * 0.42f + 0.1f
-                    val flakeColor = if (isHeavyFlake && i % 3 == 0) {
-                        highlightColor.copy(alpha = alpha)
-                    } else {
-                        Color.White.copy(alpha = alpha)
-                    }
-                    drawCircle(color = flakeColor, radius = r, center = Offset(x, y))
+            // Cached metallic / pearl / heavy flake sparkle stippling
+            particles.forEach { p ->
+                val flakeColor = if (p.tinted) {
+                    highlightColor.copy(alpha = p.alpha)
+                } else {
+                    Color.White.copy(alpha = p.alpha)
                 }
+                drawCircle(
+                    color = flakeColor,
+                    radius = p.radius,
+                    center = Offset(p.nx * w, p.ny * h)
+                )
             }
 
             // Overhead spray booth clearcoat specular ribbon
@@ -157,7 +179,7 @@ fun FormulaProportionBar(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            rows.forEach { row ->
+            rows.forEachIndexed { idx, row ->
                 val animatedWeight by animateFloatAsState(
                     targetValue = row.effectivePercent.toFloat().coerceAtLeast(0.5f),
                     animationSpec = spring(stiffness = 500f),
@@ -169,6 +191,14 @@ fun FormulaProportionBar(
                         .weight(animatedWeight)
                         .background(Color(row.swatchHex))
                 )
+                if (idx < rows.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f))
+                    )
+                }
             }
         }
     }

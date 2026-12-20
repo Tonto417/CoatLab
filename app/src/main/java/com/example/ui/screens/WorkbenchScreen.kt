@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -113,10 +114,16 @@ fun WorkbenchScreen(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val selectedMfg = manufacturers.find { it.id == uiState.selectedManufacturerId }
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 840.dp),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
         // Hero Spray Booth Banner with Overlaid Wordmark & Mode Switcher
@@ -567,6 +574,7 @@ fun WorkbenchScreen(
                 }
             }
         }
+    }
     }
 
     if (showMfgSheet) {

@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Inventory2
@@ -82,9 +84,11 @@ fun SavedMixesScreen(
     favoriteCount: Int,
     searchQuery: String,
     manufacturerLookup: (String) -> Manufacturer?,
+    finishTypeLookup: (String, String) -> FinishType,
     onSearchChange: (String) -> Unit,
     onReopenMix: (SavedMixEntity) -> Unit,
     onEditMix: (SavedMixEntity) -> Unit,
+    onDuplicateMix: (SavedMixEntity) -> Unit,
     onShareMix: (SavedMixEntity) -> Unit,
     onDeleteMix: (SavedMixEntity) -> Unit,
     onOpenFactoryColor: (FactoryPaintColor) -> Unit,
@@ -95,10 +99,16 @@ fun SavedMixesScreen(
 ) {
     var activeVaultTab by rememberSaveable { mutableStateOf(VaultTab.SAVED_BLENDS) }
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 840.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -239,8 +249,10 @@ fun SavedMixesScreen(
                 items(mixes, key = { it.id }) { mix ->
                     SavedMixCard(
                         mix = mix,
+                        finishType = finishTypeLookup(mix.sourceType, mix.sourceId),
                         onReopen = { onReopenMix(mix) },
                         onEdit = { onEditMix(mix) },
+                        onDuplicate = { onDuplicateMix(mix) },
                         onShare = { onShareMix(mix) },
                         onDelete = { onDeleteMix(mix) }
                     )
@@ -277,18 +289,22 @@ fun SavedMixesScreen(
                                 )
                             }
                             Text(
-                                text = "No bookmarked colors yet",
+                                text = if (searchQuery.isNotBlank()) "No matching bookmarks" else "No bookmarked colors yet",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Tap the bookmark icon on any OEM factory code or Custom FX recipe to pin it here for fast access.",
+                                text = if (searchQuery.isNotBlank()) {
+                                    "Try clearing your search filter to see all pinned formulas."
+                                } else {
+                                    "Tap the bookmark icon on any OEM factory code or Custom FX recipe to pin it here for fast access."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Button(onClick = onGoToWorkbench) {
-                                Text(stringResource(R.string.action_open_workbench))
+                            Button(onClick = if (searchQuery.isNotBlank()) ({ onSearchChange("") }) else onGoToWorkbench) {
+                                Text(if (searchQuery.isNotBlank()) "Clear Search" else stringResource(R.string.action_open_workbench))
                             }
                         }
                     }
@@ -334,6 +350,7 @@ fun SavedMixesScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -363,8 +380,10 @@ private fun VaultStatTile(label: String, value: String, modifier: Modifier = Mod
 @Composable
 private fun SavedMixCard(
     mix: SavedMixEntity,
+    finishType: FinishType,
     onReopen: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -396,7 +415,7 @@ private fun SavedMixCard(
                     faceHex = mix.previewFaceHex,
                     flopHex = mix.previewFlopHex,
                     highlightHex = mix.previewFaceHex,
-                    finishType = if (isCustom) FinishType.KANDY else FinishType.METALLIC,
+                    finishType = finishType,
                     sparkleSeed = mix.sourceId.hashCode(),
                     modifier = Modifier
                         .width(56.dp)
@@ -461,50 +480,66 @@ private fun SavedMixCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${bank.shortLabel} · Base ${MixingCalculatorEngine.formatAmount(mix.batchGrams, unit)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "RTS ${MixingCalculatorEngine.formatAmount(mix.rtsTotalGrams, unit)} · $dateLabel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = "${bank.shortLabel} · Base ${MixingCalculatorEngine.formatAmount(mix.batchGrams, unit)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "RTS ${MixingCalculatorEngine.formatAmount(mix.rtsTotalGrams, unit)} · $dateLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onEdit,
-                        modifier = Modifier.testTag("edit_saved_mix_${mix.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Edit job title and note",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(onClick = onShare) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = stringResource(R.string.cd_share_mix),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.cd_delete_mix),
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(19.dp)
-                        )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier.testTag("edit_saved_mix_${mix.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Edit job title and note",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onDuplicate,
+                            modifier = Modifier.testTag("duplicate_saved_mix_${mix.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Duplicate saved mix",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(onClick = onShare) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = stringResource(R.string.cd_share_mix),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.cd_delete_mix),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -516,7 +551,7 @@ private fun SavedMixCard(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
@@ -530,7 +565,6 @@ private fun SavedMixCard(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                    }
                 }
             }
         }
