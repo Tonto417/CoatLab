@@ -58,6 +58,8 @@ fun CustomFxScreen(
     onClearFilters: () -> Unit,
     onOpenRecipe: (CustomEffectRecipe) -> Unit,
     onToggleFavorite: (String, String) -> Unit,
+    isPro: Boolean = false,
+    onOpenProSheet: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -97,38 +99,51 @@ fun CustomFxScreen(
                             )
                         )
                 )
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.Bottom
+                        .padding(16.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ProBadgePill(
+                        isPro = isPro,
+                        onClick = onOpenProSheet,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(16.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isPro) {
+                                    "$totalCount MULTI-STAGE SHOW & BOOTH RECIPES"
+                                } else {
+                                    "${com.example.domain.ProAccessPolicy.FREE_CUSTOM_RECIPE_IDS.size} FREE SAMPLERS · $totalCount TOTAL"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        Text(
+                            text = "Custom Effects Library",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "$totalCount MULTI-STAGE SHOW & BOOTH RECIPES",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            text = "House of Kolor, Roth Metal Flake, ColorShift & show booth stacks.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "Custom Effects Library",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "House of Kolor, Roth Metal Flake, ColorShift & show booth stacks.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -239,6 +254,7 @@ fun CustomFxScreen(
                 CustomEffectCard(
                     recipe = recipe,
                     isFavorite = favoriteIds.contains(recipe.id),
+                    isLocked = !com.example.domain.ProAccessPolicy.isRecipeUnlocked(recipe, isPro),
                     onClick = { onOpenRecipe(recipe) },
                     onToggleFavorite = { onToggleFavorite(recipe.id, "CUSTOM") },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)

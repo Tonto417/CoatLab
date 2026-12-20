@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +72,8 @@ import com.example.data.model.MixUnit
 import com.example.data.model.MixingBank
 import com.example.data.model.STANDARD_BATCH_PRESETS
 import com.example.domain.MixingCalculatorEngine
+import com.example.domain.ProAccessPolicy
+import com.example.domain.ProFeatureReason
 import com.example.ui.ActiveFormula
 import com.example.ui.CoatLabUiState
 import com.example.ui.components.ClearcoatSwatch
@@ -98,6 +101,8 @@ fun FormulaMixerScreen(
     onOpenSaveDialog: () -> Unit,
     onCopyFormula: () -> Unit,
     onShareFormula: () -> Unit,
+    isPro: Boolean = false,
+    onOpenProSheet: (ProFeatureReason) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -378,12 +383,18 @@ fun FormulaMixerScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             MixingBank.entries.forEach { bank ->
+                                val bankLocked = !ProAccessPolicy.isBankUnlocked(bank, isPro)
                                 MixingBankChip(
                                     bank = bank,
                                     selected = bank == uiState.selectedBank,
+                                    isLocked = bankLocked,
                                     onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectBank(bank)
+                                        if (bankLocked) {
+                                            onOpenProSheet(ProFeatureReason.MIXING_BANKS)
+                                        } else {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectBank(bank)
+                                        }
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -501,10 +512,11 @@ fun FormulaMixerScreen(
                         }
 
                         // Continuous Batch Slider
+                        val sliderMax = ProAccessPolicy.maxBatchGrams(isPro).toFloat()
                         Slider(
-                            value = uiState.batchGrams.toFloat().coerceIn(BATCH_MIN_GRAMS.toFloat(), BATCH_MAX_GRAMS.toFloat()),
+                            value = uiState.batchGrams.toFloat().coerceIn(BATCH_MIN_GRAMS.toFloat(), sliderMax),
                             onValueChange = { onBatchGramsChange(it.toDouble()) },
-                            valueRange = BATCH_MIN_GRAMS.toFloat()..BATCH_MAX_GRAMS.toFloat(),
+                            valueRange = BATCH_MIN_GRAMS.toFloat()..sliderMax,
                             colors = SliderDefaults.colors(
                                 thumbColor = primaryAccent,
                                 activeTrackColor = primaryAccent,
@@ -518,8 +530,9 @@ fun FormulaMixerScreen(
                         // Preset Batch Chips
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(STANDARD_BATCH_PRESETS) { preset ->
+                                val presetLocked = !ProAccessPolicy.isBatchAllowed(preset.grams, isPro)
                                 val tol = if (preset.grams <= 100.0) 4.0 else 12.0
-                                val isPresetActive = abs(uiState.batchGrams - preset.grams) < tol
+                                val isPresetActive = !presetLocked && abs(uiState.batchGrams - preset.grams) < tol
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (isPresetActive) {
@@ -528,24 +541,45 @@ fun FormulaMixerScreen(
                                     } else MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isPresetActive) primaryAccent else MaterialTheme.colorScheme.outlineVariant
+                                        when {
+                                            isPresetActive -> primaryAccent
+                                            presetLocked -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                                            else -> MaterialTheme.colorScheme.outlineVariant
+                                        }
                                     ),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .height(38.dp)
                                         .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onBatchGramsChange(preset.grams)
+                                            if (presetLocked) {
+                                                onOpenProSheet(ProFeatureReason.LARGE_BATCH)
+                                            } else {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onBatchGramsChange(preset.grams)
+                                            }
                                         }
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier.padding(horizontal = 12.dp)
                                     ) {
+                                        if (presetLocked) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "Pro batch size",
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
                                         Text(
                                             text = preset.label,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = if (isPresetActive) primaryAccent else MaterialTheme.colorScheme.onSurface
+                                            color = when {
+                                                isPresetActive -> primaryAccent
+                                                presetLocked -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            }
                                         )
                                     }
                                 }
@@ -582,6 +616,8 @@ fun FormulaMixerScreen(
                             isModified = summary.isModified,
                             pouredCount = summary.rows.count { uiState.pouredComponentIds.contains(it.componentId) },
                             totalCount = summary.rows.size,
+                            tweaksLocked = !isPro,
+                            onUnlockTweaks = { onOpenProSheet(ProFeatureReason.TONER_TWEAKS) },
                             onReset = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onResetTweaks()
@@ -599,6 +635,8 @@ fun FormulaMixerScreen(
                                 unit = uiState.selectedUnit,
                                 isAccentSecondary = isCustom,
                                 isPoured = uiState.pouredComponentIds.contains(row.componentId),
+                                tweaksLocked = !isPro,
+                                onLockedTweakAttempt = { onOpenProSheet(ProFeatureReason.TONER_TWEAKS) },
                                 onTogglePoured = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onTogglePoured(row.componentId)
@@ -730,6 +768,8 @@ fun FormulaMixerScreen(
         ExactBatchVolumeDialog(
             currentGrams = uiState.batchGrams,
             unit = uiState.selectedUnit,
+            isPro = isPro,
+            onRequestPro = { onOpenProSheet(ProFeatureReason.LARGE_BATCH) },
             onDismiss = { showExactBatchDialog = false },
             onApplyGrams = { grams ->
                 onBatchGramsChange(grams)

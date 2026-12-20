@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -64,7 +65,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.billing.BillingManager
 import com.example.domain.MixingCalculatorEngine
+import com.example.domain.ProAccessPolicy
+import com.example.domain.ProFeatureReason
+import com.example.ui.screens.CoatLabProSheet
 import com.example.ui.screens.CustomFxScreen
 import com.example.ui.screens.FormulaMixerScreen
 import com.example.ui.screens.SavedMixesScreen
@@ -85,8 +90,14 @@ private val navDestinations = listOf(
 )
 
 @Composable
-fun CoatLabApp(viewModel: CoatLabViewModel) {
+fun CoatLabApp(
+    viewModel: CoatLabViewModel,
+    billingManager: BillingManager,
+    activity: Activity
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val billingState by billingManager.state.collectAsStateWithLifecycle()
+    val isPro = billingState.isPro
     val factoryColors by viewModel.filteredFactoryColors.collectAsStateWithLifecycle()
     val customRecipes by viewModel.filteredCustomRecipes.collectAsStateWithLifecycle()
     val savedMixes by viewModel.filteredSavedMixes.collectAsStateWithLifecycle()
@@ -98,6 +109,10 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    LaunchedEffect(isPro) {
+        viewModel.ensureTierFriendlyBank(isPro)
+    }
 
     // Handle Undo snackbar after deleting a mix
     LaunchedEffect(uiState.lastDeletedMix) {
@@ -167,11 +182,27 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                         uiState = uiState,
                         summary = summary,
                         isFavorite = isFav,
+                        isPro = isPro,
+                        onOpenProSheet = { viewModel.openProSheet(it) },
                         onBack = { viewModel.closeFormulaDetail() },
-                        onSelectBank = { viewModel.selectMixingBank(it) },
-                        onBatchGramsChange = { viewModel.setBatchGrams(it) },
+                        onSelectBank = { bank ->
+                            if (ProAccessPolicy.isBankUnlocked(bank, isPro)) {
+                                viewModel.selectMixingBank(bank)
+                            } else {
+                                viewModel.openProSheet(ProFeatureReason.MIXING_BANKS)
+                            }
+                        },
+                        onBatchGramsChange = { grams ->
+                            viewModel.setBatchGrams(viewModel.clampBatchForTier(grams, isPro))
+                        },
                         onSelectUnit = { viewModel.setMixUnit(it) },
-                        onTweakChange = { id, mult -> viewModel.updateTonerTweak(id, mult) },
+                        onTweakChange = { id, mult ->
+                            if (isPro) {
+                                viewModel.updateTonerTweak(id, mult)
+                            } else {
+                                viewModel.openProSheet(ProFeatureReason.TONER_TWEAKS)
+                            }
+                        },
                         onResetTweaks = { viewModel.resetTweaks() },
                         onTogglePoured = { viewModel.toggleComponentPoured(it) },
                         onClearPoured = { viewModel.clearPouredChecklist() },
@@ -181,7 +212,13 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                 is ActiveFormula.Custom -> viewModel.toggleFavorite(activeFormula.recipe.id, "CUSTOM")
                             }
                         },
-                        onOpenSaveDialog = { viewModel.openSaveDialog() },
+                        onOpenSaveDialog = {
+                            if (ProAccessPolicy.canSaveNewMix(allSavedMixes.size, isPro)) {
+                                viewModel.openSaveDialog()
+                            } else {
+                                viewModel.openProSheet(ProFeatureReason.UNLIMITED_SAVES)
+                            }
+                        },
                         onCopyFormula = {
                             val text = when (activeFormula) {
                                 is ActiveFormula.Factory -> MixingCalculatorEngine.buildFactoryShareText(
@@ -367,6 +404,8 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     customRecipes = customRecipes,
                                     totalFactoryCount = viewModel.catalogRepo.factoryColors.size,
                                     favoriteIds = favoriteIds,
+                                    isPro = isPro,
+                                    onOpenProSheet = { viewModel.openProSheet(ProFeatureReason.GENERAL) },
                                     onSelectMode = { viewModel.selectWorkbenchMode(it) },
                                     onSelectManufacturer = { viewModel.selectManufacturer(it) },
                                     onSelectEra = { viewModel.selectEra(it) },
@@ -376,7 +415,13 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     onToggleFavoritesOnly = { viewModel.toggleFavoritesOnly() },
                                     onClearFilters = { viewModel.clearFilters() },
                                     onOpenFactoryColor = { viewModel.openFactoryColor(it) },
-                                    onOpenCustomRecipe = { viewModel.openCustomRecipe(it) },
+                                    onOpenCustomRecipe = { recipe ->
+                                        if (ProAccessPolicy.isRecipeUnlocked(recipe, isPro)) {
+                                            viewModel.openCustomRecipe(recipe)
+                                        } else {
+                                            viewModel.openProSheet(ProFeatureReason.CUSTOM_FX)
+                                        }
+                                    },
                                     onToggleFavorite = { id, type -> viewModel.toggleFavorite(id, type) },
                                     manufacturerLookup = { viewModel.catalogRepo.manufacturerById(it) }
                                 )
@@ -387,10 +432,18 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     totalCount = viewModel.catalogRepo.customRecipes.size,
                                     recipes = customRecipes,
                                     favoriteIds = favoriteIds,
+                                    isPro = isPro,
+                                    onOpenProSheet = { viewModel.openProSheet(ProFeatureReason.CUSTOM_FX) },
                                     onSelectCategory = { viewModel.selectCustomCategory(it) },
                                     onSearchChange = { viewModel.updateSearchQuery(it) },
                                     onClearFilters = { viewModel.clearFilters() },
-                                    onOpenRecipe = { viewModel.openCustomRecipe(it) },
+                                    onOpenRecipe = { recipe ->
+                                        if (ProAccessPolicy.isRecipeUnlocked(recipe, isPro)) {
+                                            viewModel.openCustomRecipe(recipe)
+                                        } else {
+                                            viewModel.openProSheet(ProFeatureReason.CUSTOM_FX)
+                                        }
+                                    },
                                     onToggleFavorite = { id, type -> viewModel.toggleFavorite(id, type) }
                                 )
 
@@ -402,6 +455,8 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     bookmarkedCustom = bookmarkedCustom,
                                     favoriteCount = favoriteIds.size,
                                     searchQuery = uiState.savedSearchQuery,
+                                    isPro = isPro,
+                                    onOpenProSheet = { viewModel.openProSheet(ProFeatureReason.UNLIMITED_SAVES) },
                                     manufacturerLookup = { viewModel.catalogRepo.manufacturerById(it) },
                                     finishTypeLookup = { type, id -> viewModel.resolveFinishType(type, id) },
                                     onSearchChange = { viewModel.updateSavedSearchQuery(it) },
@@ -414,10 +469,14 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     },
                                     onEditMix = { viewModel.startEditingSavedMix(it) },
                                     onDuplicateMix = { mix ->
-                                        viewModel.duplicateSavedMix(mix) {
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("Duplicated \"${mix.title}\"")
+                                        if (ProAccessPolicy.canSaveNewMix(allSavedMixes.size, isPro)) {
+                                            viewModel.duplicateSavedMix(mix) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("Duplicated \"${mix.title}\"")
+                                                }
                                             }
+                                        } else {
+                                            viewModel.openProSheet(ProFeatureReason.UNLIMITED_SAVES)
                                         }
                                     },
                                     onShareMix = { mix ->
@@ -425,7 +484,13 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                                     },
                                     onDeleteMix = { viewModel.deleteSavedMix(it) },
                                     onOpenFactoryColor = { viewModel.openFactoryColor(it) },
-                                    onOpenCustomRecipe = { viewModel.openCustomRecipe(it) },
+                                    onOpenCustomRecipe = { recipe ->
+                                        if (ProAccessPolicy.isRecipeUnlocked(recipe, isPro)) {
+                                            viewModel.openCustomRecipe(recipe)
+                                        } else {
+                                            viewModel.openProSheet(ProFeatureReason.CUSTOM_FX)
+                                        }
+                                    },
                                     onToggleFavorite = { id, type -> viewModel.toggleFavorite(id, type) },
                                     onGoToWorkbench = { viewModel.selectTab(AppTab.WORKBENCH) }
                                 )
@@ -453,6 +518,18 @@ fun CoatLabApp(viewModel: CoatLabViewModel) {
                     }
                 )
             }
+        }
+
+        val proReason = uiState.proSheetReason
+        if (proReason != null) {
+            CoatLabProSheet(
+                billingState = billingState,
+                reason = proReason,
+                onPurchaseClick = { billingManager.launchProPurchase(activity) },
+                onRestoreClick = { billingManager.queryExistingPurchases(userInitiated = true) },
+                onRetryStoreClick = { billingManager.startConnection() },
+                onDismiss = { viewModel.dismissProSheet() }
+            )
         }
     }
 }

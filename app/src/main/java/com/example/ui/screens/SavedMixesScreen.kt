@@ -95,6 +95,8 @@ fun SavedMixesScreen(
     onOpenCustomRecipe: (CustomEffectRecipe) -> Unit,
     onToggleFavorite: (String, String) -> Unit,
     onGoToWorkbench: () -> Unit,
+    isPro: Boolean = false,
+    onOpenProSheet: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeVaultTab by rememberSaveable { mutableStateOf(VaultTab.SAVED_BLENDS) }
@@ -114,16 +116,26 @@ fun SavedMixesScreen(
     ) {
         item(key = "vault_header") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column {
-                    Text(
-                        text = "OFFLINE BOOTH VAULT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                    Text(
-                        text = "Saved Mixes",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "OFFLINE BOOTH VAULT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                        Text(
+                            text = "Saved Mixes",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    ProBadgePill(
+                        isPro = isPro,
+                        onClick = onOpenProSheet
                     )
                 }
 
@@ -132,7 +144,11 @@ fun SavedMixesScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    VaultStatTile(label = "Saved Blends", value = totalSavedCount.toString(), modifier = Modifier.weight(1f))
+                    VaultStatTile(
+                        label = if (isPro) "Saved (Pro)" else "Free (${totalSavedCount}/${com.example.domain.ProAccessPolicy.FREE_MAX_SAVED_MIXES})",
+                        value = totalSavedCount.toString(),
+                        modifier = Modifier.weight(1f)
+                    )
                     VaultStatTile(label = "Tweaked", value = totalTweakedCount.toString(), modifier = Modifier.weight(1f))
                     VaultStatTile(label = "Bookmarks", value = favoriteCount.toString(), modifier = Modifier.weight(1f))
                 }
@@ -342,6 +358,7 @@ fun SavedMixesScreen(
                         CustomEffectCard(
                             recipe = recipe,
                             isFavorite = true,
+                            isLocked = !com.example.domain.ProAccessPolicy.isRecipeUnlocked(recipe, isPro),
                             onClick = { onOpenCustomRecipe(recipe) },
                             onToggleFavorite = { onToggleFavorite(recipe.id, "CUSTOM") }
                         )

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
@@ -88,6 +89,8 @@ fun TonerRowWithSlider(
     isPoured: Boolean,
     onTogglePoured: () -> Unit,
     onTweakChange: (Double) -> Unit,
+    tweaksLocked: Boolean = false,
+    onLockedTweakAttempt: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeAccent = if (isAccentSecondary) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
@@ -212,29 +215,44 @@ fun TonerRowWithSlider(
                     .minimumInteractiveComponentSize()
                     .size(28.dp)
                     .testTag("toner_minus_${row.componentId}")
-                    .clickable { onTweakChange((row.tweakMultiplier - 0.01).coerceIn(0.5, 2.0)) }
+                    .clickable {
+                        if (tweaksLocked) onLockedTweakAttempt()
+                        else onTweakChange((row.tweakMultiplier - 0.01).coerceIn(0.5, 2.0))
+                    }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Remove,
                         contentDescription = "Decrease ${row.name} by 1%",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = if (tweaksLocked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
             Slider(
                 value = row.tweakMultiplier.toFloat(),
-                onValueChange = { onTweakChange(it.toDouble()) },
+                onValueChange = {
+                    if (tweaksLocked) onLockedTweakAttempt()
+                    else onTweakChange(it.toDouble())
+                },
                 valueRange = 0.5f..2.0f,
                 colors = SliderDefaults.colors(
-                    thumbColor = if (isTweaked) MaterialTheme.colorScheme.secondary else activeAccent,
-                    activeTrackColor = if (isTweaked) MaterialTheme.colorScheme.secondary else activeAccent,
+                    thumbColor = when {
+                        tweaksLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        isTweaked -> MaterialTheme.colorScheme.secondary
+                        else -> activeAccent
+                    },
+                    activeTrackColor = when {
+                        tweaksLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        isTweaked -> MaterialTheme.colorScheme.secondary
+                        else -> activeAccent
+                    },
                     inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 ),
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 4.dp)
+                    .alpha(if (tweaksLocked) 0.65f else 1f)
                     .testTag("toner_slider_${row.componentId}")
             )
             Surface(
@@ -245,13 +263,16 @@ fun TonerRowWithSlider(
                     .minimumInteractiveComponentSize()
                     .size(28.dp)
                     .testTag("toner_plus_${row.componentId}")
-                    .clickable { onTweakChange((row.tweakMultiplier + 0.01).coerceIn(0.5, 2.0)) }
+                    .clickable {
+                        if (tweaksLocked) onLockedTweakAttempt()
+                        else onTweakChange((row.tweakMultiplier + 0.01).coerceIn(0.5, 2.0))
+                    }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Increase ${row.name} by 1%",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = if (tweaksLocked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -717,7 +738,9 @@ fun ResetTweaksHeader(
     pouredCount: Int,
     totalCount: Int,
     onReset: () -> Unit,
-    onClearPoured: () -> Unit
+    onClearPoured: () -> Unit,
+    tweaksLocked: Boolean = false,
+    onUnlockTweaks: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -737,23 +760,36 @@ fun ResetTweaksHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = if (isModified) "Custom Tweaked · Watch Σ Cumulative Scale" else "Baseline Ratio · Check off toners as poured",
+                    text = when {
+                        tweaksLocked -> "Check off toners as poured · Pro unlocks ratio tweaks"
+                        isModified -> "Custom Tweaked · Watch Σ Cumulative Scale"
+                        else -> "Baseline Ratio · Check off toners as poured"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isModified) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
                 )
             }
-            TextButton(
-                onClick = onReset,
-                enabled = isModified,
-                modifier = Modifier.testTag("reset_tweaks_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.RestartAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+            if (tweaksLocked) {
+                ProLockChip(
+                    label = "PRO TWEAK",
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onUnlockTweaks)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.reset_tweaks))
+            } else {
+                TextButton(
+                    onClick = onReset,
+                    enabled = isModified,
+                    modifier = Modifier.testTag("reset_tweaks_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.reset_tweaks))
+                }
             }
         }
 
@@ -795,16 +831,20 @@ fun ExactBatchVolumeDialog(
     currentGrams: Double,
     unit: MixUnit,
     onDismiss: () -> Unit,
-    onApplyGrams: (Double) -> Unit
+    onApplyGrams: (Double) -> Unit,
+    isPro: Boolean = true,
+    onRequestPro: () -> Unit = {}
 ) {
+    val maxGrams = if (isPro) BATCH_MAX_GRAMS else com.example.domain.ProAccessPolicy.FREE_MAX_BATCH_GRAMS
     val initialDisplay = remember(currentGrams, unit) {
         MixingCalculatorEngine.formatNumberOnly(currentGrams, unit)
     }
     var textValue by remember { mutableStateOf(initialDisplay) }
     val minInUnit = BATCH_MIN_GRAMS / unit.gramsPerUnit
-    val maxInUnit = BATCH_MAX_GRAMS / unit.gramsPerUnit
+    val maxInUnit = maxGrams / unit.gramsPerUnit
     val parsed = textValue.trim().replace(',', '.').toDoubleOrNull()
     val valid = parsed != null && parsed >= minInUnit && parsed <= maxInUnit
+    val exceedsFreeLimit = !isPro && parsed != null && parsed > maxInUnit && parsed <= (BATCH_MAX_GRAMS / unit.gramsPerUnit)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -819,7 +859,11 @@ fun ExactBatchVolumeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Enter target basecoat weight/volume in ${unit.displayLabel} (range ${String.format(Locale.US, "%.1f", minInUnit)}–${String.format(Locale.US, "%.1f", maxInUnit)} ${unit.symbol}).",
+                    text = if (isPro) {
+                        "Enter target basecoat weight/volume in ${unit.displayLabel} (range ${String.format(Locale.US, "%.1f", minInUnit)}–${String.format(Locale.US, "%.1f", maxInUnit)} ${unit.symbol})."
+                    } else {
+                        "Free limit: ${String.format(Locale.US, "%.1f", minInUnit)}–${String.format(Locale.US, "%.1f", maxInUnit)} ${unit.symbol}. Upgrade to CoatLab Pro for Pint, Quart, and Gallon scaling."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -834,6 +878,17 @@ fun ExactBatchVolumeDialog(
                         .fillMaxWidth()
                         .testTag("exact_batch_input")
                 )
+                if (exceedsFreeLimit) {
+                    TextButton(onClick = {
+                        onDismiss()
+                        onRequestPro()
+                    }) {
+                        Text(
+                            text = "Unlock CoatLab Pro for larger batches",
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -841,7 +896,7 @@ fun ExactBatchVolumeDialog(
                 enabled = valid,
                 onClick = {
                     if (parsed != null) {
-                        onApplyGrams((parsed * unit.gramsPerUnit).coerceIn(BATCH_MIN_GRAMS, BATCH_MAX_GRAMS))
+                        onApplyGrams((parsed * unit.gramsPerUnit).coerceIn(BATCH_MIN_GRAMS, maxGrams))
                     }
                 },
                 modifier = Modifier.testTag("exact_batch_confirm")
@@ -862,6 +917,7 @@ fun MixingBankChip(
     bank: MixingBank,
     selected: Boolean,
     onClick: () -> Unit,
+    isLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -873,19 +929,37 @@ fun MixingBankChip(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            color = when {
+                selected -> MaterialTheme.colorScheme.primary
+                isLocked -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
         )
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
+            if (isLocked) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Pro mixing bank",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+            }
             Text(
                 text = bank.shortLabel,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    isLocked -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

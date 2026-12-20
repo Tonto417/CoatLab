@@ -108,6 +108,8 @@ fun WorkbenchScreen(
     onOpenCustomRecipe: (CustomEffectRecipe) -> Unit,
     onToggleFavorite: (String, String) -> Unit,
     manufacturerLookup: (String) -> Manufacturer?,
+    isPro: Boolean = false,
+    onOpenProSheet: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showMfgSheet by remember { mutableStateOf(false) }
@@ -187,30 +189,39 @@ fun WorkbenchScreen(
                                     MaterialTheme.colorScheme.secondary
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (uiState.showFavoritesOnly)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (uiState.showFavoritesOnly) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            IconButton(
-                                onClick = onToggleFavoritesOnly,
-                                modifier = Modifier.testTag("filter_favorites_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.showFavoritesOnly) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                                    contentDescription = "Toggle bookmarked colors",
-                                    tint = if (uiState.showFavoritesOnly)
-                                        MaterialTheme.colorScheme.primary
-                                    else
-                                        MaterialTheme.colorScheme.onSurface
+                            ProBadgePill(
+                                isPro = isPro,
+                                onClick = onOpenProSheet
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (uiState.showFavoritesOnly)
+                                    MaterialTheme.colorScheme.primaryContainer
+                                else
+                                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (uiState.showFavoritesOnly) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant
                                 )
+                            ) {
+                                IconButton(
+                                    onClick = onToggleFavoritesOnly,
+                                    modifier = Modifier.testTag("filter_favorites_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.showFavoritesOnly) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                        contentDescription = "Toggle bookmarked colors",
+                                        tint = if (uiState.showFavoritesOnly)
+                                            MaterialTheme.colorScheme.primary
+                                        else
+                                            MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
@@ -567,6 +578,7 @@ fun WorkbenchScreen(
                     CustomEffectCard(
                         recipe = recipe,
                         isFavorite = favoriteIds.contains(recipe.id),
+                        isLocked = !com.example.domain.ProAccessPolicy.isRecipeUnlocked(recipe, isPro),
                         onClick = { onOpenCustomRecipe(recipe) },
                         onToggleFavorite = { onToggleFavorite(recipe.id, "CUSTOM") },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
@@ -961,6 +973,7 @@ fun CustomEffectCard(
     isFavorite: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    isLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -970,7 +983,7 @@ fun CustomEffectCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, if (isLocked) MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -1009,10 +1022,14 @@ fun CustomEffectCard(
                             maxLines = 1
                         )
                     }
-                    FinishBadgeChip(
-                        label = "${recipe.layerStack.size} STAGES",
-                        accentColor = MaterialTheme.colorScheme.tertiary
-                    )
+                    if (isLocked) {
+                        ProLockChip(label = "PRO")
+                    } else {
+                        FinishBadgeChip(
+                            label = "${recipe.layerStack.size} STAGES",
+                            accentColor = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
                 }
                 Text(
                     text = recipe.name,

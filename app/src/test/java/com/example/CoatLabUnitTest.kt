@@ -10,6 +10,7 @@ import com.example.data.model.CustomCategory
 import com.example.data.model.MixUnit
 import com.example.data.model.MixingBank
 import com.example.domain.MixingCalculatorEngine
+import com.example.domain.ProAccessPolicy
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -175,5 +176,30 @@ class CoatLabUnitTest {
         assertEquals("RU311", hok.reducerCode)
         val roth = MixingCalculatorEngine.customSystemCodes("Roth Metal Flake", CustomCategory.METAL_FLAKE)
         assertTrue(roth.clearcoatCode.contains("Flow Clear"))
+    }
+
+    @Test
+    fun proAccessPolicyGatesFreeTierAndUnlocksPro() {
+        val freeRecipes = CustomEffectsCatalog.recipes.filter {
+            ProAccessPolicy.isRecipeUnlocked(it, isPro = false)
+        }
+        assertEquals(ProAccessPolicy.FREE_CUSTOM_RECIPE_IDS.size, freeRecipes.size)
+        val categoriesCovered = freeRecipes.map { it.category }.toSet()
+        assertTrue(categoriesCovered.contains(CustomCategory.HOK_KANDY))
+        assertTrue(categoriesCovered.contains(CustomCategory.METAL_FLAKE))
+        assertTrue(categoriesCovered.contains(CustomCategory.COLOR_SHIFT))
+        assertTrue(categoriesCovered.contains(CustomCategory.TECHNIQUE))
+
+        assertTrue(ProAccessPolicy.isBankUnlocked(MixingBank.PPG_DMD, isPro = false))
+        assertFalse(ProAccessPolicy.isBankUnlocked(MixingBank.AXALTA_CRX, isPro = false))
+        assertTrue(ProAccessPolicy.isBankUnlocked(MixingBank.AXALTA_CRX, isPro = true))
+
+        assertTrue(ProAccessPolicy.isBatchAllowed(100.0, isPro = false))
+        assertFalse(ProAccessPolicy.isBatchAllowed(473.0, isPro = false))
+        assertTrue(ProAccessPolicy.isBatchAllowed(BATCH_MAX_GRAMS, isPro = true))
+
+        assertTrue(ProAccessPolicy.canSaveNewMix(2, isPro = false))
+        assertFalse(ProAccessPolicy.canSaveNewMix(3, isPro = false))
+        assertTrue(ProAccessPolicy.canSaveNewMix(99, isPro = true))
     }
 }

@@ -20,6 +20,8 @@ import com.example.data.model.WorkbenchMode
 import com.example.data.repository.PaintCatalogRepository
 import com.example.data.repository.SavedMixRepository
 import com.example.domain.MixingCalculatorEngine
+import com.example.domain.ProAccessPolicy
+import com.example.domain.ProFeatureReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,13 +54,14 @@ data class CoatLabUiState(
     val showFavoritesOnly: Boolean = false,
     val activeFormula: ActiveFormula? = null,
     val selectedBank: MixingBank = MixingBank.PPG_DMD,
-    val batchGrams: Double = 473.0, // Default 1 Pint
+    val batchGrams: Double = 100.0, // Default 100g test batch (scales up to Gallon with Pro)
     val selectedUnit: MixUnit = MixUnit.GRAMS,
     val tweakMultipliers: Map<String, Double> = emptyMap(),
     val pouredComponentIds: Set<String> = emptySet(),
     val showSaveDialog: Boolean = false,
     val editingSavedMix: SavedMixEntity? = null,
-    val lastDeletedMix: SavedMixEntity? = null
+    val lastDeletedMix: SavedMixEntity? = null,
+    val proSheetReason: ProFeatureReason? = null
 )
 
 class CoatLabViewModel(
@@ -288,12 +291,34 @@ class CoatLabViewModel(
         _uiState.update { it.copy(pouredComponentIds = emptySet()) }
     }
 
+    fun openProSheet(reason: ProFeatureReason) {
+        _uiState.update { it.copy(proSheetReason = reason) }
+    }
+
+    fun dismissProSheet() {
+        _uiState.update { it.copy(proSheetReason = null) }
+    }
+
     fun openSaveDialog() {
         _uiState.update { it.copy(showSaveDialog = true) }
     }
 
     fun dismissSaveDialog() {
         _uiState.update { it.copy(showSaveDialog = false) }
+    }
+
+    fun clampBatchForTier(grams: Double, isPro: Boolean): Double {
+        val max = ProAccessPolicy.maxBatchGrams(isPro)
+        return grams.coerceIn(BATCH_MIN_GRAMS, max)
+    }
+
+    fun ensureTierFriendlyBank(isPro: Boolean) {
+        if (!isPro && !ProAccessPolicy.isBankUnlocked(_uiState.value.selectedBank, isPro = false)) {
+            _uiState.update { it.copy(selectedBank = MixingBank.PPG_DMD) }
+        }
+        if (!isPro && !ProAccessPolicy.isBatchAllowed(_uiState.value.batchGrams, isPro = false)) {
+            _uiState.update { it.copy(batchGrams = ProAccessPolicy.FREE_MAX_BATCH_GRAMS) }
+        }
     }
 
     fun computeActiveSummary(state: CoatLabUiState): ComputedBatchSummary? {
